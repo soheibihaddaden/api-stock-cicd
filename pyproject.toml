@@ -1,0 +1,24 @@
+# pyproject.toml : configuration des outils Python du projet (ici ruff, le linter/formateur).
+# Le job "lint" du pipeline lance exactement les mêmes commandes que toi en local :
+#   ruff check .            -> erreurs de code (imports inutiles, bugs probables, failles...)
+#   ruff format --check .   -> le code respecte-t-il le format standard ?
+
+[tool.ruff]
+# Longueur maximale d'une ligne (les commentaires en français sont parfois longs).
+line-length = 120
+# Version de Python visée : ruff propose les écritures modernes disponibles en 3.12.
+target-version = "py312"
+
+[tool.ruff.lint]
+# Familles de règles activées :
+#   E, W : style PEP 8         F  : erreurs (noms inconnus, imports inutilisés...)
+#   I    : ordre des imports   B  : bugs probables (bugbear)
+#   UP   : syntaxe moderne     S  : sécurité (bandit : secrets en dur, SQL injecté, etc.)
+select = ["E", "W", "F", "I", "B", "UP", "S"]
+# UP042 voudrait remplacer "class MovementType(str, Enum)" par StrEnum : cela changerait la
+# façon dont l'énumération est enregistrée en base, on garde donc l'écriture actuelle.
+ignore = ["UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+# Dans les tests, "assert" est normal (S101) et les mots de passe de test sont volontaires (S105/S106).
+"tests/**" = ["S101", "S105", "S106"]
