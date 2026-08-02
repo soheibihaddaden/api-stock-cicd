@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     # Algorithme de signature des JWT. HS256 = HMAC + SHA-256, avec une seule clé secrète.
     ALGORITHM: str = "HS256"
 
+    # Version de l'application, affichée par /health. Le pipeline CI/CD la fixe au moment du build
+    # de l'image Docker (argument APP_VERSION = identifiant du commit) : on sait ainsi exactement
+    # quel code tourne sur chaque serveur.
+    APP_VERSION: str = "dev"
+
     # Durée de vie d'un token, en minutes. Pydantic convertit tout seul le texte "30" du .env en entier 30.
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 

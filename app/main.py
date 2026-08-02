@@ -41,10 +41,10 @@ app.include_router(products.router)
 app.include_router(stock.router)
 
 
-# Route de santé ("health check") : permet de vérifier que l'API répond
-# (utile pour un outil de supervision, un load balancer ou Docker).
+# Route de santé ("liveness") : répond tant que le processus tourne, SANS toucher à la base.
+# Docker, Kubernetes ou un load balancer l'appellent pour savoir si l'API est vivante.
 @app.get("/health", tags=["Santé"])
 # "-> dict[str, str]" : la fonction renvoie un dictionnaire dont les clés et valeurs sont des textes.
 def health() -> dict[str, str]:
-    # Un dict Python est converti automatiquement en JSON : {"status": "ok"}
-    return {"status": "ok"}
+    # La version permet au déploiement de vérifier que c'est bien la NOUVELLE image qui répond.
+    return {"status": "ok", "version": settings.APP_VERSION}
