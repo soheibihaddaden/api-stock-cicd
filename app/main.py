@@ -4,8 +4,15 @@
 # asynchrone (quelque chose qui a un "avant" et un "après").
 from contextlib import asynccontextmanager
 
-# FastAPI : la classe de l'application elle-même.
-from fastapi import FastAPI
+# FastAPI : la classe de l'application ; HTTPException : renvoyer une erreur HTTP propre.
+from fastapi import FastAPI, HTTPException
+
+# text : écrire une requête SQL brute ; SQLAlchemyError : toute erreur de base de données.
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+# SessionDep : "donne-moi une session de base de données" (voir app/api/deps.py).
+from app.api.deps import SessionDep
 
 # Les modules de routes (chacun contient un objet "router").
 from app.api.routes import auth, categories, products, stock
@@ -48,3 +55,16 @@ app.include_router(stock.router)
 def health() -> dict[str, str]:
     # La version permet au déploiement de vérifier que c'est bien la NOUVELLE image qui répond.
     return {"status": "ok", "version": settings.APP_VERSION}
+
+
+# Route de disponibilité ("readiness") : l'API est-elle prête à servir des requêtes,
+# c'est-à-dire PostgreSQL est-il joignable ? Utilisée après un déploiement et par Kubernetes.
+@app.get("/ready", tags=["Santé"])
+def ready(db: SessionDep) -> dict[str, str]:
+    try:
+        # La requête la plus simple possible : si elle passe, la base répond.
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        # 503 = "service indisponible" : l'API tourne, mais ne peut pas travailler.
+        raise HTTPException(status_code=503, detail="Base de données injoignable") from None
+    return {"status": "ready"}
