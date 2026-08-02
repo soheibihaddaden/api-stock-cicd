@@ -28,9 +28,7 @@ def test_normal_user_cannot_create_category(client: TestClient, user_headers: di
     assert response.status_code == 403
 
 
-def test_duplicate_category_returns_409(
-    client: TestClient, admin_headers: dict, category: Category
-):
+def test_duplicate_category_returns_409(client: TestClient, admin_headers: dict, category: Category):
     # La fixture category s'appelle déjà "Informatique".
     response = client.post("/categories", json={"name": "Informatique"}, headers=admin_headers)
     assert response.status_code == 409
@@ -52,9 +50,7 @@ def test_read_unknown_category_returns_404(client: TestClient, user_headers: dic
     assert client.get("/categories/99999", headers=user_headers).status_code == 404
 
 
-def test_patch_category_updates_only_sent_fields(
-    client: TestClient, admin_headers: dict, category: Category
-):
+def test_patch_category_updates_only_sent_fields(client: TestClient, admin_headers: dict, category: Category):
     # On n'envoie QUE la description : le nom doit rester inchangé (exclude_unset).
     response = client.patch(
         f"/categories/{category.id}",
@@ -66,13 +62,9 @@ def test_patch_category_updates_only_sent_fields(
     assert response.json()["name"] == "Informatique"
 
 
-def test_patch_category_with_null_name_returns_422(
-    client: TestClient, admin_headers: dict, category: Category
-):
+def test_patch_category_with_null_name_returns_422(client: TestClient, admin_headers: dict, category: Category):
     # Le validateur name_not_null refuse un null explicite.
-    response = client.patch(
-        f"/categories/{category.id}", json={"name": None}, headers=admin_headers
-    )
+    response = client.patch(f"/categories/{category.id}", json={"name": None}, headers=admin_headers)
     assert response.status_code == 422
 
 

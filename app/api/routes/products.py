@@ -3,11 +3,13 @@ from typing import Annotated
 # Query : déclare un paramètre lu dans l'URL après le "?" (ex. /products?search=clavier),
 # avec des contraintes (min, max, longueur...).
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+
 # or_ : combine deux conditions SQL avec OU.
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentAdmin, SessionDep, get_current_admin, get_current_user
+
 # On réutilise la fonction utilitaire écrite pour les catégories.
 from app.api.routes.categories import get_category_or_404
 from app.models import MovementType, Product, StockMovement
@@ -67,11 +69,7 @@ def list_products(
 def list_low_stock_products(db: SessionDep):
     # Comparaison entre deux COLONNES de la même ligne : WHERE quantity <= min_quantity.
     # Tri par quantité croissante : les produits les plus critiques d'abord.
-    query = (
-        select(Product)
-        .where(Product.quantity <= Product.min_quantity)
-        .order_by(Product.quantity, Product.id)
-    )
+    query = select(Product).where(Product.quantity <= Product.min_quantity).order_by(Product.quantity, Product.id)
     return db.scalars(query).all()
 
 

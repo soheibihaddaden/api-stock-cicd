@@ -12,10 +12,13 @@ from collections.abc import Generator
 from decimal import Decimal
 
 import pytest
+
 # TestClient : envoie de fausses requêtes HTTP à l'application, sans lancer de vrai serveur.
 from fastapi.testclient import TestClient
+
 # text : écrire une requête SQL brute ; make_url : découper une URL de connexion en morceaux.
 from sqlalchemy import Engine, create_engine, make_url, text
+
 # OperationalError : erreur levée quand la connexion à la base échoue.
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session

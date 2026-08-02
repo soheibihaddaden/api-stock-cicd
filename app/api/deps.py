@@ -7,9 +7,11 @@
 from typing import Annotated
 
 import jwt
+
 # Depends : déclare une dépendance. HTTPException : interrompt la requête avec un code d'erreur.
 # status : constantes lisibles pour les codes HTTP (status.HTTP_401_UNAUTHORIZED = 401).
 from fastapi import Depends, HTTPException, status
+
 # OAuth2PasswordBearer : sait lire le token dans l'en-tête "Authorization: Bearer <token>".
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -51,7 +53,9 @@ def get_current_user(db: SessionDep, token: TokenDep) -> User:
     # jwt.InvalidTokenError : token falsifié, mal formé ou expiré ;
     # KeyError : pas de clé "sub" dans le payload ; ValueError : "sub" n'est pas un nombre.
     except (jwt.InvalidTokenError, KeyError, ValueError):
-        raise credentials_exception
+        # "from None" : on remplace volontairement l'erreur technique par une réponse 401 propre,
+        # sans afficher l'erreur d'origine dans les logs comme si c'était un bug.
+        raise credentials_exception from None
     # db.get(Modèle, clé_primaire) : SELECT ... WHERE id = :id. Renvoie None si introuvable.
     user = db.get(User, user_id)
     # Utilisateur supprimé ou désactivé depuis la création du token => refusé.

@@ -4,6 +4,7 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
+
 # Importer User charge aussi le package app.models, donc TOUS les modèles :
 # ils sont ainsi enregistrés dans Base.metadata avant create_all() ci-dessous.
 from app.models import User

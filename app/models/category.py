@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 # String = VARCHAR(n) (texte de longueur limitée) ; Text = texte de longueur illimitée.
 from sqlalchemy import String, Text
+
 # relationship : crée un lien Python entre deux modèles, au-dessus de la clé étrangère SQL.
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 

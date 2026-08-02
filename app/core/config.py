@@ -29,7 +29,9 @@ class Settings(BaseSettings):
 
     # Clé secrète qui signe les JWT. Cette valeur par défaut ne sert qu'au développement :
     # en production, on la remplace OBLIGATOIREMENT via le fichier .env.
-    SECRET_KEY: str = "dev-secret-key-a-remplacer-en-production-0123456789abcdef"
+    # (noqa: S105 : ruff signale un secret écrit en dur ; c'est voulu pour le développement, et le
+    # déploiement en staging/production fournit toujours une vraie clé, voir deploy/deploy.sh.)
+    SECRET_KEY: str = "dev-secret-key-a-remplacer-en-production-0123456789abcdef"  # noqa: S105
 
     # Algorithme de signature des JWT. HS256 = HMAC + SHA-256, avec une seule clé secrète.
     ALGORITHM: str = "HS256"

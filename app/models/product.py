@@ -1,4 +1,5 @@
 from datetime import datetime
+
 # Decimal : nombre décimal EXACT. Un float a des erreurs d'arrondi (0.1 + 0.2 = 0.30000000000000004),
 # ce qui est inacceptable pour de l'argent : on utilise donc Decimal pour les prix.
 from decimal import Decimal
@@ -24,9 +25,7 @@ class Product(Base):
     # __table_args__ : options au niveau de la TABLE (et non d'une seule colonne).
     # Ici, un filet de sécurité : même en cas de bug dans le code Python, PostgreSQL
     # refusera toujours d'enregistrer une quantité négative.
-    __table_args__ = (
-        CheckConstraint("quantity >= 0", name="ck_products_quantity_non_negative"),
-    )
+    __table_args__ = (CheckConstraint("quantity >= 0", name="ck_products_quantity_non_negative"),)
 
     # Clé primaire auto-incrémentée.
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -53,14 +52,10 @@ class Product(Base):
     # Clé étrangère : cette colonne contient l'id d'une ligne de la table "categories".
     # ondelete="RESTRICT" : PostgreSQL refuse de supprimer une catégorie encore utilisée.
     # "int | None" : un produit peut ne pas avoir de catégorie.
-    category_id: Mapped[int | None] = mapped_column(
-        ForeignKey("categories.id", ondelete="RESTRICT"), index=True
-    )
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True)
 
     # Date de création, remplie par la base (NOW()).
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # Date de dernière modification.
     # onupdate=func.now() : à chaque UPDATE de la ligne, SQLAlchemy remet la date à NOW().
@@ -74,6 +69,4 @@ class Product(Base):
     # Historique des mouvements du produit (product.movements = liste de StockMovement).
     # cascade="all, delete-orphan" : supprimer le produit supprime aussi ses mouvements.
     # (Choix de simplicité : une vraie application garderait souvent l'historique.)
-    movements: Mapped[list["StockMovement"]] = relationship(
-        back_populates="product", cascade="all, delete-orphan"
-    )
+    movements: Mapped[list["StockMovement"]] = relationship(back_populates="product", cascade="all, delete-orphan")

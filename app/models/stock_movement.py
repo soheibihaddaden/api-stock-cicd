@@ -35,9 +35,7 @@ class StockMovement(Base):
 
     # Produit concerné. ondelete="CASCADE" : si la ligne du produit est supprimée en SQL,
     # PostgreSQL supprime aussi ses mouvements.
-    product_id: Mapped[int] = mapped_column(
-        ForeignKey("products.id", ondelete="CASCADE"), index=True
-    )
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
 
     # Utilisateur qui a enregistré le mouvement (traçabilité : on sait qui a fait quoi).
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -61,9 +59,7 @@ class StockMovement(Base):
     reason: Mapped[str | None] = mapped_column(String(255))
 
     # Date du mouvement, remplie par la base.
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # movement.product : l'objet Product lié (relation inverse de Product.movements).
     product: Mapped["Product"] = relationship(back_populates="movements")

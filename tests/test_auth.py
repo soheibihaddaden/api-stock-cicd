@@ -31,9 +31,7 @@ def test_register_creates_user(client: TestClient):
 
 def test_register_duplicate_email_returns_409(client: TestClient, normal_user: User):
     # normal_user (fixture) a déjà l'e-mail user@test.com.
-    response = client.post(
-        "/auth/register", json={"email": "user@test.com", "password": "motdepasse123"}
-    )
+    response = client.post("/auth/register", json={"email": "user@test.com", "password": "motdepasse123"})
     assert response.status_code == 409
 
 
@@ -45,9 +43,7 @@ def test_register_invalid_data_returns_422(client: TestClient):
 
 def test_login_then_access_me(client: TestClient, normal_user: User):
     # data=... (et non json=...) : envoi en FORMULAIRE, comme l'exige la norme OAuth2.
-    response = client.post(
-        "/auth/login", data={"username": "user@test.com", "password": "userpass123"}
-    )
+    response = client.post("/auth/login", data={"username": "user@test.com", "password": "userpass123"})
     assert response.status_code == 200
     token = response.json()["access_token"]
     assert response.json()["token_type"] == "bearer"
@@ -59,16 +55,12 @@ def test_login_then_access_me(client: TestClient, normal_user: User):
 
 
 def test_login_wrong_password_returns_401(client: TestClient, normal_user: User):
-    response = client.post(
-        "/auth/login", data={"username": "user@test.com", "password": "mauvais-mdp"}
-    )
+    response = client.post("/auth/login", data={"username": "user@test.com", "password": "mauvais-mdp"})
     assert response.status_code == 401
 
 
 def test_login_unknown_email_returns_401(client: TestClient):
-    response = client.post(
-        "/auth/login", data={"username": "inconnu@test.com", "password": "peu-importe"}
-    )
+    response = client.post("/auth/login", data={"username": "inconnu@test.com", "password": "peu-importe"})
     # Même code que pour un mauvais mot de passe : on ne révèle pas si l'e-mail existe.
     assert response.status_code == 401
 

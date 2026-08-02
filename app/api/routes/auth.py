@@ -2,9 +2,11 @@ from typing import Annotated
 
 # APIRouter : regroupe des routes dans un "mini-application" que l'on branche ensuite sur l'app principale.
 from fastapi import APIRouter, Depends, HTTPException, status
+
 # Formulaire standard OAuth2 : champs "username" et "password", envoyés en
 # application/x-www-form-urlencoded (un formulaire), et non en JSON.
 from fastapi.security import OAuth2PasswordRequestForm
+
 # select : construit une requête SELECT (style SQLAlchemy 2.0).
 from sqlalchemy import select
 
@@ -33,9 +35,7 @@ def register(user_in: UserCreate, db: SessionDep):
     # Un compte existe déjà avec cet e-mail.
     if existing is not None:
         # raise interrompt la fonction : FastAPI renvoie {"detail": "..."} avec le code 409 Conflict.
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Cet e-mail est déjà utilisé"
-        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cet e-mail est déjà utilisé")
     # On construit l'objet Python (une future ligne de la table users).
     # is_admin n'est pas fourni => False : impossible de s'inscrire soi-même en tant qu'admin.
     user = User(

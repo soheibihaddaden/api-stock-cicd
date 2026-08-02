@@ -3,6 +3,7 @@ from datetime import datetime
 
 # Types de colonnes SQL (DateTime, String) et func, qui donne accès aux fonctions SQL (ex. NOW()).
 from sqlalchemy import DateTime, String, func
+
 # Mapped[...] : annotation qui déclare une colonne et son type Python.
 # mapped_column(...) : précise les détails SQL de la colonne (taille, unicité, index...).
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,6 +42,4 @@ class User(Base):
     # Date de création du compte.
     # DateTime(timezone=True) => type PostgreSQL "TIMESTAMP WITH TIME ZONE".
     # server_default=func.now() => c'est la BASE qui remplit la valeur avec NOW() lors de l'INSERT.
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

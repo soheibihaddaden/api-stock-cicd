@@ -30,9 +30,7 @@ def create_movement(movement_in: StockMovementCreate, db: SessionDep, current_us
     # Si deux personnes retirent du stock au même moment, la 2e attend que la 1re ait terminé,
     # puis lit la quantité à jour. Sans ce verrou, les deux pourraient lire "1 en stock"
     # et vendre toutes les deux la dernière unité (on appelle ça une "race condition").
-    product = db.scalar(
-        select(Product).where(Product.id == movement_in.product_id).with_for_update()
-    )
+    product = db.scalar(select(Product).where(Product.id == movement_in.product_id).with_for_update())
     if product is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Produit introuvable")
 
@@ -74,9 +72,5 @@ def list_movements(
     if product_id is not None:
         query = query.where(StockMovement.product_id == product_id)
     # .desc() = ordre décroissant. L'id sert à départager deux mouvements de la même seconde.
-    query = (
-        query.order_by(StockMovement.created_at.desc(), StockMovement.id.desc())
-        .offset(skip)
-        .limit(limit)
-    )
+    query = query.order_by(StockMovement.created_at.desc(), StockMovement.id.desc()).offset(skip).limit(limit)
     return db.scalars(query).all()

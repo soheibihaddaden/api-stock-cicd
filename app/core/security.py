@@ -1,9 +1,10 @@
-# datetime : date/heure ; timedelta : une durée ; timezone : fuseau horaire (on utilise UTC).
-from datetime import datetime, timedelta, timezone
+# datetime : date/heure ; timedelta : une durée ; UTC : le fuseau horaire universel.
+from datetime import UTC, datetime, timedelta
 
 # PyJWT (le paquet s'appelle PyJWT, mais s'importe sous le nom "jwt").
 # jwt.encode() fabrique un token signé ; jwt.decode() vérifie sa signature et le relit.
 import jwt
+
 # PasswordHash : outil de pwdlib pour hacher et vérifier des mots de passe.
 from pwdlib import PasswordHash
 
@@ -37,7 +38,7 @@ def create_access_token(subject: str | int, expires_delta: timedelta | None = No
     if expires_delta is None:
         expires_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     # Date d'expiration = maintenant (en UTC, pour éviter les soucis de fuseau) + durée.
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
     # Le "payload" est le contenu du token, sous forme de "claims" (affirmations) standardisés :
     #   "sub" (subject)    : l'identifiant de l'utilisateur, en texte (exigé par la norme JWT) ;
     #   "exp" (expiration) : après cette date, jwt.decode() refusera le token.

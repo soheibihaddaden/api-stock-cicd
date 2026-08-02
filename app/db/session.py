@@ -3,6 +3,7 @@ from collections.abc import Generator
 
 # create_engine : crée l'objet qui gère les connexions vers la base de données.
 from sqlalchemy import create_engine
+
 # Session : "espace de travail" avec la base (requêtes, ajouts, transaction en cours).
 # sessionmaker : fabrique qui crée des Session déjà configurées.
 from sqlalchemy.orm import Session, sessionmaker

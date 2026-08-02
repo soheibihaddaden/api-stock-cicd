@@ -9,9 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Category, Product, StockMovement
 
 
-def test_create_product_with_initial_stock(
-    client: TestClient, db: Session, admin_headers: dict, category: Category
-):
+def test_create_product_with_initial_stock(client: TestClient, db: Session, admin_headers: dict, category: Category):
     payload = {
         "sku": "SOUR-001",
         "name": "Souris sans fil",
@@ -29,9 +27,7 @@ def test_create_product_with_initial_stock(
 
     # Le stock initial doit avoir été tracé par un mouvement d'entrée.
     # On interroge directement la base pour le vérifier.
-    movements = db.scalars(
-        select(StockMovement).where(StockMovement.product_id == data["id"])
-    ).all()
+    movements = db.scalars(select(StockMovement).where(StockMovement.product_id == data["id"])).all()
     # len() : nombre d'éléments de la liste.
     assert len(movements) == 1
     assert movements[0].quantity == 25

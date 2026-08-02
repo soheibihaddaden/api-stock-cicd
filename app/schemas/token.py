@@ -8,4 +8,5 @@ class Token(BaseModel):
     access_token: str
     # "bearer" = "porteur" : quiconque porte ce token est authentifié.
     # Le client devra l'envoyer dans l'en-tête HTTP :  Authorization: Bearer <access_token>
-    token_type: str = "bearer"
+    # (noqa: S105 : ruff croit voir un mot de passe à cause du mot "token" ; c'est un simple type.)
+    token_type: str = "bearer"  # noqa: S105
