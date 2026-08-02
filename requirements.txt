@@ -20,3 +20,6 @@ PyJWT==2.15.1
 pwdlib[argon2]==0.4.2
 # Permet à FastAPI de lire les formulaires : le login OAuth2 envoie un formulaire, pas du JSON.
 python-multipart==0.0.36
+# Métriques Prometheus : compte et chronomètre chaque requête, publie le tout sur /metrics
+# (utilisé par la supervision Prometheus/Grafana du projet Kubernetes).
+prometheus-fastapi-instrumentator==8.1.1

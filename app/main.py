@@ -7,6 +7,10 @@ from contextlib import asynccontextmanager
 # FastAPI : la classe de l'application ; HTTPException : renvoyer une erreur HTTP propre.
 from fastapi import FastAPI, HTTPException
 
+# Instrumentator : mesure automatiquement chaque requête (nombre, durée, code HTTP)
+# et publie ces mesures au format Prometheus sur /metrics.
+from prometheus_fastapi_instrumentator import Instrumentator
+
 # text : écrire une requête SQL brute ; SQLAlchemyError : toute erreur de base de données.
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -46,6 +50,10 @@ app.include_router(auth.router)
 app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(stock.router)
+
+# Métriques Prometheus : instrument() ajoute la mesure de chaque requête,
+# expose() crée la route GET /metrics (cachée de la doc Swagger, ce n'est pas une route métier).
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 
 # Route de santé ("liveness") : répond tant que le processus tourne, SANS toucher à la base.
