@@ -1,45 +1,82 @@
-# Dockerfile : la "recette" pour construire l'image Docker de l'API.
-# Une IMAGE est un modèle figé (système + Python + dépendances + code) ;
-# un CONTENEUR est une image en cours d'exécution.
-# Chaque instruction crée une "couche" que Docker garde en cache pour accélérer les builds suivants.
+# syntax=docker/dockerfile:1
+# Dockerfile : la "recette" de l'image Docker de l'API, construite par le pipeline CI/CD.
+#
+# Build MULTI-ÉTAPES : une 1re image ("builder") installe les dépendances, une 2e image
+# ("runtime"), propre et légère, ne reçoit que le résultat. Les outils de build ne partent
+# donc jamais en production : image plus petite et moins de failles à scanner par Trivy.
 
-# Image de départ : Python 3.12 officiel sur Debian "slim" (version allégée de Debian).
-FROM python:3.12-slim
+# ============================ Étape 1 : builder ============================
+# Image de départ : Python 3.12 sur Debian "slim". "AS builder" donne un nom à l'étape.
+FROM python:3.12-slim AS builder
 
-# Variables d'environnement définies dans l'image.
-# Ne pas écrire de fichiers .pyc (inutiles dans un conteneur, ils alourdissent l'image).
-ENV PYTHONDONTWRITEBYTECODE=1
-# Afficher les logs immédiatement, sans mémoire tampon (sinon "docker logs" peut rester vide).
-ENV PYTHONUNBUFFERED=1
-# Ne pas garder le cache de pip : image plus légère.
-ENV PIP_NO_CACHE_DIR=1
+# Pas de cache pip (image plus légère) et pas de vérification de nouvelle version de pip.
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Dossier de travail dans le conteneur (créé s'il n'existe pas). Les commandes suivantes s'y exécutent.
+# Un environnement virtuel dans /opt/venv : toutes les dépendances au même endroit,
+# faciles à copier d'un bloc dans l'étape suivante.
+RUN python -m venv /opt/venv
+# Mettre le venv en tête du PATH = "activer" l'environnement pour les commandes suivantes.
+ENV PATH="/opt/venv/bin:$PATH"
+
+# On copie D'ABORD requirements.txt seul : tant qu'il ne change pas, Docker (et le cache
+# GitHub Actions du pipeline) réutilise la couche d'installation, la plus lente du build.
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install -r /tmp/requirements.txt \
+    # pip ne sert qu'à installer : on le retire du venv avant de le copier dans l'image finale.
+    && pip uninstall -y pip
+
+# ============================ Étape 2 : runtime ============================
+FROM python:3.12-slim AS runtime
+
+# Version de l'application, passée par le pipeline : --build-arg APP_VERSION=<sha du commit>.
+ARG APP_VERSION=dev
+
+# Correctifs de sécurité Debian publiés depuis la construction de l'image de base :
+# sans eux, Trivy signalerait des failles déjà corrigées. On vide ensuite le cache apt.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+# pip n'est pas utile pour FAIRE TOURNER l'API : on le retire aussi de l'image de base
+# (moins de code embarqué = moins de vulnérabilités possibles).
+RUN python -m pip uninstall -y pip
+
+# Utilisateur sans privilèges, avec un identifiant fixe (10001) : si l'API était piratée,
+# l'attaquant ne serait pas root dans le conteneur.
+RUN useradd --create-home --uid 10001 appuser
+
+# PYTHONDONTWRITEBYTECODE : pas de fichiers .pyc ; PYTHONUNBUFFERED : logs affichés immédiatement.
+# PATH : le venv copié depuis le builder ; APP_VERSION : lue par l'API (app/core/config.py).
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH" \
+    APP_VERSION=${APP_VERSION}
+
 WORKDIR /app
 
-# On copie D'ABORD uniquement requirements.txt (le "." désigne le WORKDIR, donc /app).
-# Astuce de cache : tant que ce fichier ne change pas, Docker réutilise la couche suivante
-# (l'installation des dépendances, qui est lente) au lieu de tout réinstaller.
-COPY requirements.txt .
-
-# Installe les dépendances de production dans l'image.
-RUN pip install -r requirements.txt
-
-# Ensuite seulement, on copie le code (qui change souvent) : après une modification du code,
-# seule cette étape est refaite, pas l'installation des dépendances.
+# On récupère les dépendances installées à l'étape 1, puis le code de l'API.
+COPY --from=builder /opt/venv /opt/venv
 COPY app ./app
 
-# Sécurité : on crée un utilisateur sans privilèges ("appuser")...
-RUN useradd --create-home appuser
-# ...et on l'utilise pour la suite : si l'API était piratée, l'attaquant ne serait pas root.
-USER appuser
+# Étiquettes standard OCI : le registre GHCR relie l'image au dépôt GitHub grâce à "source".
+LABEL org.opencontainers.image.title="api-stock-cicd" \
+      org.opencontainers.image.description="API REST de gestion de stock (FastAPI + PostgreSQL)" \
+      org.opencontainers.image.source="https://github.com/soheibihaddaden/api-stock-cicd" \
+      org.opencontainers.image.version="${APP_VERSION}"
 
-# Documente le port sur lequel l'API écoute. EXPOSE n'ouvre rien à lui seul :
-# c'est la section "ports:" de docker-compose.yml qui publie le port sur ta machine.
+# À partir d'ici, tout s'exécute avec l'utilisateur non root.
+USER 10001
+
+# Port d'écoute de l'API (documentation ; c'est docker compose qui publie le port).
 EXPOSE 8000
 
-# Commande lancée au démarrage du conteneur (forme "tableau JSON", recommandée).
-# app.main:app = "dans le module app/main.py, l'objet nommé app".
-# --host 0.0.0.0 : écouter sur toutes les interfaces réseau du conteneur. Avec 127.0.0.1,
-# l'API ne serait joignable que depuis l'intérieur du conteneur lui-même.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Contrôle de santé intégré à l'image : Docker appelle /health toutes les 10 s.
+# Pas de curl dans l'image slim : on utilise Python lui-même pour faire la requête HTTP.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+
+# Démarrage : uvicorn sert l'application app/main.py:app sur toutes les interfaces.
+# --proxy-headers : derrière Nginx (projet Terraform/Ansible), l'API voit l'IP et le
+# protocole (https) du vrai client, transmis par le reverse proxy.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
