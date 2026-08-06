@@ -1,0 +1,62 @@
+# .github/workflows/ci-cd.yml : le pipeline CI/CD de l'API.
+#
+#   push / pull request          push sur main uniquement
+#   ┌──────┐  ┌───────┐   ┌──────────────────────────────┐   ┌─────────┐   ┌──────────────┐
+#   │ lint │  │ tests │ → │ image : build → Trivy → GHCR │ → │ staging │ → │ production   │
+#   └──────┘  └───────┘   └──────────────────────────────┘   └─────────┘   │ (validation  │
+#                                                                            │  manuelle)   │
+#                                                                            └──────────────┘
+
+name: CI/CD
+
+on:
+  # À chaque push, sur toutes les branches : lint, tests, build et scan.
+  push:
+    branches: ["**"]
+  # Sur chaque pull request vers main : même vérification avant de fusionner.
+  pull_request:
+    branches: [main]
+  # Bouton "Run workflow" dans l'onglet Actions (relancer à la main).
+  workflow_dispatch:
+
+# Par défaut, le jeton GITHUB_TOKEN ne peut que LIRE le code.
+permissions:
+  contents: read
+
+# Un nouveau push sur une branche annule le pipeline encore en cours sur cette branche
+# (inutile de tester un commit déjà dépassé)... sauf sur main, où l'on ne coupe jamais un déploiement.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  REGISTRY: ghcr.io
+  # Nom de l'image = nom du dépôt : ghcr.io/soheibihaddaden/api-stock-cicd
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v7
+
+      - name: Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Même version de ruff qu'en local : on la lit dans requirements-dev.txt.
+      - name: Installation de ruff
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+
+      # --output-format=github : les erreurs s'affichent directement sur les lignes du diff.
+      - name: ruff check (erreurs, imports, sécurité)
+        run: ruff check --output-format=github .
+
+      - name: ruff format (formatage)
+        run: ruff format --check --diff .
