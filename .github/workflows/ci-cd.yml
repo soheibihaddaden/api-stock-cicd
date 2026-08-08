@@ -100,5 +100,21 @@ jobs:
       - name: Installation des dépendances
         run: pip install -r requirements-dev.txt
 
-      - name: pytest
-        run: pytest
+      # --cov-fail-under=85 : le job échoue si les tests couvrent moins de 85 % du code.
+      - name: pytest avec couverture de code
+        run: >-
+          pytest
+          --cov=app --cov-report=term-missing --cov-report=xml
+          --cov-fail-under=85
+          --junitxml=rapport-tests.xml
+
+      # Rapports téléchargeables depuis la page du pipeline (même si les tests échouent).
+      - name: Envoi des rapports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapports-tests
+          path: |
+            coverage.xml
+            rapport-tests.xml
+          retention-days: 14

@@ -8,5 +8,7 @@ pytest==9.2.0
 # Client HTTP utilisé en coulisses par le TestClient de FastAPI/Starlette pour appeler l'API.
 # (Starlette 1.x utilise httpx2, le successeur de httpx.)
 httpx2==2.18.1
+# Mesure de la couverture de code : quelles lignes de app/ sont exécutées par les tests ?
+pytest-cov==7.1.0
 # Linter + formateur Python ultra-rapide (remplace flake8, isort, black, bandit...).
 ruff==0.17.8
