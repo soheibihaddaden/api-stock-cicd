@@ -118,3 +118,37 @@ jobs:
             coverage.xml
             rapport-tests.xml
           retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  image:
+    name: Image Docker (build)
+    needs: [lint, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v7
+
+      # Version de l'application = 7 premiers caractères du commit (ex. 4f2c9ab).
+      - name: Version
+        id: version
+        run: echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # Buildx : le moteur de build moderne de Docker (cache, multi-plateformes...).
+      - name: Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Build de l'image, chargée dans le Docker local du runner.
+      - name: Build de l'image (pour le scan)
+        id: build-scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          push: false
+          tags: api-stock-cicd:scan
+          build-args: APP_VERSION=${{ steps.version.outputs.version }}
+          # Cache des couches dans le cache GitHub Actions : un build sans changement
+          # de dépendances prend quelques secondes au lieu d'une minute.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
