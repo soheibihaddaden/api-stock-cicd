@@ -125,6 +125,10 @@ jobs:
     needs: [lint, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # Publier le rapport Trivy dans l'onglet "Security" du dépôt.
+      security-events: write
     steps:
       - name: Récupération du code
         uses: actions/checkout@v7
@@ -166,3 +170,25 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           exit-code: "1"
+
+      # Même scan au format SARIF, pour l'onglet Security (historique, alertes, suivi).
+      - name: Rapport Trivy (SARIF)
+        # always() : le rapport est produit même si le scan bloquant a échoué (pour voir les failles).
+        if: always() && steps.build-scan.outcome == 'success'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: api-stock-cicd:scan
+          format: sarif
+          output: trivy-resultats.sarif
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: true
+          exit-code: "0"
+          # Trivy est déjà installé par l'étape précédente.
+          skip-setup-trivy: true
+
+      - name: Envoi du rapport dans l'onglet Security
+        if: always() && hashFiles('trivy-resultats.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-resultats.sarif
+          category: trivy-image
