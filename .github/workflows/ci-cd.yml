@@ -6,6 +6,10 @@
 #   └──────┘  └───────┘   └──────────────────────────────┘   └─────────┘   │ (validation  │
 #                                                                            │  manuelle)   │
 #                                                                            └──────────────┘
+# Sécurité :
+#   - toutes les actions tierces sont épinglées par SHA de commit (un tag peut être déplacé
+#     par un attaquant, un SHA non) ; le commentaire indique la version correspondante ;
+#   - chaque job ne reçoit que les permissions dont il a besoin.
 
 name: CI/CD
 
@@ -43,10 +47,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Le jeton n'est pas laissé dans .git/config : aucune étape suivante n'en a besoin.
+          persist-credentials: false
 
       - name: Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
@@ -87,10 +94,12 @@ jobs:
       TEST_DATABASE_URL: postgresql+psycopg://stock:stock_password@localhost:5432/stock_db_test
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Python ${{ env.PYTHON_VERSION }} (avec cache pip)
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           # Le cache pip est réutilisé tant que les fichiers requirements ne changent pas.
@@ -111,7 +120,7 @@ jobs:
       # Rapports téléchargeables depuis la page du pipeline (même si les tests échouent).
       - name: Envoi des rapports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rapports-tests
           path: |
@@ -137,7 +146,9 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Version de l'application = 7 premiers caractères du commit (ex. 4f2c9ab).
       - name: Version
@@ -146,13 +157,13 @@ jobs:
 
       # Buildx : le moteur de build moderne de Docker (cache, multi-plateformes...).
       - name: Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Calcule les tags de l'image :
       #   sha-4f2c9ab (chaque commit) | main (dernière version de main) | latest (main) | pr-12
       - name: Tags et étiquettes de l'image
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -165,7 +176,7 @@ jobs:
       # On ne publie qu'une image qui a passé le scan de sécurité.
       - name: Build de l'image (pour le scan)
         id: build-scan
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
@@ -181,7 +192,7 @@ jobs:
       # pour laquelle un correctif existe (ignore-unfixed : sans correctif publié,
       # on ne peut rien faire de plus que surveiller, voir le rapport SARIF).
       - name: Scan Trivy (bloquant)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: api-stock-cicd:scan
           format: table
@@ -194,7 +205,7 @@ jobs:
       - name: Rapport Trivy (SARIF)
         # always() : le rapport est produit même si le scan bloquant a échoué (pour voir les failles).
         if: always() && steps.build-scan.outcome == 'success'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: api-stock-cicd:scan
           format: sarif
@@ -207,7 +218,7 @@ jobs:
 
       - name: Envoi du rapport dans l'onglet Security
         if: always() && hashFiles('trivy-resultats.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-resultats.sarif
           category: trivy-image
@@ -215,7 +226,7 @@ jobs:
       # Les étapes suivantes ne concernent que main : une branche ou une PR ne publie rien.
       - name: Connexion à GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -226,7 +237,7 @@ jobs:
       - name: Push de l'image sur GHCR
         id: push
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
