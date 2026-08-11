@@ -121,14 +121,20 @@ jobs:
 
   # ---------------------------------------------------------------------------
   image:
-    name: Image Docker (build, Trivy)
+    name: Image Docker (build, Trivy, GHCR)
     needs: [lint, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
+      # Pousser l'image sur GitHub Container Registry.
+      packages: write
       # Publier le rapport Trivy dans l'onglet "Security" du dépôt.
       security-events: write
+    outputs:
+      # Référence exacte de l'image poussée (par digest), transmise aux jobs de déploiement.
+      image: ${{ steps.reference.outputs.image }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Récupération du code
         uses: actions/checkout@v7
@@ -141,6 +147,19 @@ jobs:
       # Buildx : le moteur de build moderne de Docker (cache, multi-plateformes...).
       - name: Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      # Calcule les tags de l'image :
+      #   sha-4f2c9ab (chaque commit) | main (dernière version de main) | latest (main) | pr-12
+      - name: Tags et étiquettes de l'image
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=sha-
+            type=ref,event=branch
+            type=ref,event=pr
+            type=raw,value=latest,enable={{is_default_branch}}
 
       # 1er build : l'image est chargée dans le Docker local du runner, PAS encore poussée.
       # On ne publie qu'une image qui a passé le scan de sécurité.
@@ -192,3 +211,44 @@ jobs:
         with:
           sarif_file: trivy-resultats.sarif
           category: trivy-image
+
+      # Les étapes suivantes ne concernent que main : une branche ou une PR ne publie rien.
+      - name: Connexion à GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          # Jeton fourni automatiquement par GitHub, valable le temps du job.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 2e build : toutes les couches sont dans le cache, c'est quasi instantané.
+      - name: Push de l'image sur GHCR
+        id: push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+
+      # On déploie l'image par son DIGEST (empreinte sha256) : contrairement à un tag,
+      # il désigne toujours exactement la même image, celle qui vient d'être scannée.
+      - name: Référence de l'image
+        id: reference
+        if: steps.push.outcome == 'success'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          image="${REGISTRY}/${IMAGE_NAME}@${DIGEST}"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image publiée"
+            echo ""
+            echo "\`${image}\`"
+            echo ""
+            echo "Version de l'application : \`${GITHUB_SHA::7}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
