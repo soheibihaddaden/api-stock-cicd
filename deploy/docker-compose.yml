@@ -1,0 +1,65 @@
+# deploy/docker-compose.yml : ce qui tourne SUR LA VM (staging ou production).
+#
+# Différence avec le docker-compose.yml de développement : ici on ne construit rien.
+# L'image de l'API vient du registre (GHCR), déjà testée et scannée par le pipeline.
+# Le script deploy/deploy.sh copie ce fichier sur la VM, puis lance :
+#     IMAGE=ghcr.io/...@sha256:... docker compose up -d --wait
+#
+# Les ${VARIABLES} viennent du fichier .env écrit par deploy.sh à côté de ce fichier.
+
+# Nom du projet Compose : préfixe des conteneurs, du réseau et du volume.
+name: api-stock
+
+services:
+
+  # ---------- PostgreSQL ----------
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # Volume nommé : les données survivent aux redéploiements (seule l'API est remplacée).
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Aucun port publié : la base n'est joignable que par l'API, dans le réseau privé Compose.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ---------- API ----------
+  api:
+    # ":?" : si IMAGE n'est pas fournie, Compose s'arrête avec ce message au lieu de deviner.
+    image: ${IMAGE:?IMAGE doit contenir l'image à déployer, ex. ghcr.io/owner/api-stock-cicd@sha256:...}
+    env_file: .env
+    environment:
+      # "db" = nom du service PostgreSQL dans le réseau Compose.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    # Par défaut l'API n'écoute que sur 127.0.0.1 : c'est Nginx (HTTPS) qui la publie
+    # sur Internet (voir le projet infra-aws-terraform-ansible). API_BIND=0.0.0.0 pour l'exposer.
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # On remplace le contrôle de santé de l'image (/health) par /ready, qui vérifie AUSSI la base :
+    # "docker compose up --wait" n'est satisfait que si l'API répond ET parle à PostgreSQL.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+    restart: unless-stopped
+    # Rotation des logs : au plus 3 fichiers de 10 Mo, pour ne jamais remplir le disque de la VM.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres_data:
