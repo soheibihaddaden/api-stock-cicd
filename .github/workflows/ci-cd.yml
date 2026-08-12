@@ -280,3 +280,20 @@ jobs:
     permissions:
       contents: read
       packages: read
+
+  # ---------------------------------------------------------------------------
+  # Production : même déploiement, mais l'environnement "production" exige une
+  # validation manuelle (règle "Required reviewers" dans Settings > Environments).
+  # Le job attend le clic "Approve and deploy" avant de démarrer.
+  production:
+    name: Production
+    needs: [image, staging]
+    uses: ./.github/workflows/deploiement.yml
+    with:
+      environnement: production
+      image: ${{ needs.image.outputs.image }}
+      version: ${{ needs.image.outputs.version }}
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read
