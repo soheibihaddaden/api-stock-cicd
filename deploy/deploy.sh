@@ -115,6 +115,10 @@ log "4/4 Mise à jour de l'API (attente du contrôle de santé : ${WAIT_TIMEOUT}
 ARGS="$(printf '%q ' "$DEPLOY_DIR" "$IMAGE" "${EXPECTED_VERSION:-}" "$WAIT_TIMEOUT" "$REGISTRY")"
 set +e
 distant "bash -s -- $ARGS" <<'DISTANT'
+# Tout le script distant est dans une fonction : bash doit lire la fonction EN ENTIER avant
+# de l'exécuter. Sinon, une commande qui lit l'entrée standard (comme "docker compose exec")
+# pourrait avaler la suite du script, qui arrive justement par l'entrée standard.
+deployer() {
 set -uo pipefail
 cd "$1"
 NOUVELLE="$2"; ATTENDUE="$3"; DELAI="$4"; REGISTRE="$5"
@@ -137,8 +141,10 @@ if compose pull api; then
     # --wait : rend la main quand les contrôles de santé sont "healthy" (ou échoue au bout du délai).
     if compose up -d --wait --wait-timeout "$DELAI"; then
         # La version annoncée par /health correspond-elle au commit déployé ?
+        # "< /dev/null" : par sécurité, exec ne lit jamais l'entrée standard.
         VERSION="$(compose exec -T api python -c \
-            "import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health'))['version'])")"
+            "import json, urllib.request; print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health'))['version'])" \
+            < /dev/null)"
         echo "    /health répond, version $VERSION"
         if [ -z "$ATTENDUE" ] || [ "$VERSION" = "$ATTENDUE" ]; then
             reussi=1
@@ -153,7 +159,7 @@ if [ "$reussi" = 1 ]; then
     echo "$NOUVELLE" > .image-deployee
     docker image prune -f >/dev/null
     echo "    déploiement réussi"
-    exit 0
+    return 0
 fi
 
 echo "    ÉCHEC du déploiement : derniers logs de l'API"
@@ -162,7 +168,9 @@ if [ -n "$PRECEDENTE" ]; then
     echo "    ROLLBACK vers $PRECEDENTE"
     IMAGE="$PRECEDENTE" compose up -d --wait --wait-timeout "$DELAI" && echo "    rollback réussi : l'ancienne version est de nouveau en ligne"
 fi
-exit 1
+return 1
+}
+deployer "$@"
 DISTANT
 resultat=$?
 set -e
