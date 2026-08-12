@@ -1,0 +1,134 @@
+# .github/workflows/deploiement.yml : déploiement d'une image sur la VM d'un environnement.
+#
+# Workflow RÉUTILISABLE (on: workflow_call) : ci-cd.yml l'appelle deux fois, pour staging
+# puis pour production. Une seule définition, donc staging et production se déploient
+# exactement de la même façon ; seuls les secrets et les règles de l'environnement changent.
+#
+# À configurer dans Settings > Environments > <environnement> :
+#   Secrets   SSH_HOST            adresse de la VM
+#             SSH_PRIVATE_KEY     clé privée de l'utilisateur deploy
+#             SSH_KNOWN_HOSTS     empreinte de la VM (ssh-keyscan), facultatif mais conseillé
+#             POSTGRES_PASSWORD   mot de passe de la base
+#             SECRET_KEY          clé de signature des JWT
+#   Variables SSH_USER (défaut deploy), SSH_PORT (défaut 22), APP_URL (ex. https://staging.exemple.fr)
+#   Règle     production : "Required reviewers" = validation manuelle avant déploiement
+
+name: Déploiement
+
+on:
+  workflow_call:
+    inputs:
+      environnement:
+        description: "staging ou production"
+        required: true
+        type: string
+      image:
+        description: "Image à déployer, par digest (ghcr.io/...@sha256:...)"
+        required: true
+        type: string
+      version:
+        description: "Version attendue sur /health (sha court du commit)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # Lire l'image sur GHCR (si le paquet est privé, la VM s'y connecte avec le GITHUB_TOKEN).
+  packages: read
+
+jobs:
+  deployer:
+    name: Déploiement ${{ inputs.environnement }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Lier le job à l'environnement : il reçoit ses secrets ET applique ses règles
+    # de protection (validation manuelle en production). L'URL s'affiche sur la page du pipeline.
+    environment:
+      name: ${{ inputs.environnement }}
+      url: ${{ vars.APP_URL }}
+    # Jamais deux déploiements en même temps sur la même VM ; le second attend son tour.
+    concurrency:
+      group: deploiement-${{ inputs.environnement }}
+      cancel-in-progress: false
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Si la VM de l'environnement n'est pas encore configurée, on le signale clairement
+      # dans le résumé au lieu d'échouer avec une erreur SSH obscure.
+      - name: Vérification de la configuration
+        id: config
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          ENVIRONNEMENT: ${{ inputs.environnement }}
+        run: |
+          if [ -n "$SSH_HOST" ]; then
+            echo "prete=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prete=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Aucune VM configurée pour ${ENVIRONNEMENT} (secret SSH_HOST absent) : déploiement ignoré."
+            {
+              echo "### ${ENVIRONNEMENT} : déploiement ignoré"
+              echo ""
+              echo "Le secret \`SSH_HOST\` de l'environnement n'est pas défini. Voir le README,"
+              echo "section « Brancher une vraie VM »."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # La clé privée est écrite dans un fichier lisible par le seul runner (600),
+      # détruit avec la machine virtuelle du runner à la fin du job.
+      - name: Clé SSH
+        if: steps.config.outputs.prete == 'true'
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            # Empreinte connue : on refuse toute VM qui ne correspond pas.
+            echo "SSH_STRICT=yes" >> "$GITHUB_ENV"
+          fi
+
+      # Les valeurs passent par "env:" et jamais directement dans le script (${{ }}) :
+      # c'est la protection recommandée contre l'injection de commandes dans les workflows.
+      - name: Déploiement de l'image
+        if: steps.config.outputs.prete == 'true'
+        env:
+          ENVIRONNEMENT: ${{ inputs.environnement }}
+          IMAGE: ${{ inputs.image }}
+          EXPECTED_VERSION: ${{ inputs.version }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ vars.SSH_USER || 'deploy' }}
+          SSH_PORT: ${{ vars.SSH_PORT || '22' }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          # La VM se connecte à GHCR avec le jeton du job (expiré à la fin du job).
+          REGISTRY: ghcr.io
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: SSH_KEY="$HOME/.ssh/deploy_key" ./deploy/deploy.sh "$ENVIRONNEMENT" "$IMAGE"
+
+      # Contrôle final depuis Internet, à travers Nginx et HTTPS (si une URL est configurée).
+      - name: Test de fumée
+        if: steps.config.outputs.prete == 'true' && vars.APP_URL != ''
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors "${APP_URL}/ready"
+
+      - name: Résumé
+        if: steps.config.outputs.prete == 'true'
+        env:
+          ENVIRONNEMENT: ${{ inputs.environnement }}
+          IMAGE: ${{ inputs.image }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          {
+            echo "### ${ENVIRONNEMENT} : version \`${VERSION}\` déployée"
+            echo ""
+            echo "\`${IMAGE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

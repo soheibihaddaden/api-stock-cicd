@@ -263,3 +263,20 @@ jobs:
             echo ""
             echo "Version de l'application : \`${GITHUB_SHA::7}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Déploiement automatique en staging à chaque push sur main.
+  staging:
+    name: Staging
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploiement.yml
+    with:
+      environnement: staging
+      image: ${{ needs.image.outputs.image }}
+      version: ${{ needs.image.outputs.version }}
+    # Les secrets de l'environnement (clé SSH, mots de passe) restent dans GitHub.
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read
