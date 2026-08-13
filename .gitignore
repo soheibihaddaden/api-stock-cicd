@@ -27,3 +27,8 @@ htmlcov/
 # --- Fichiers propres aux éditeurs de code ---
 .vscode/
 .idea/
+
+# --- Rapports produits par le pipeline (et par make en local) ---
+coverage.xml
+rapport-tests.xml
+trivy-resultats.sarif
